@@ -1,0 +1,22 @@
+[
+  {"query": "can you review my resume against this posting? https://job-boards.greenhouse.io/examplecorp/jobs/123456 — file is ~/Documents/jane_doe_resume_v3.docx", "should_trigger": true},
+  {"query": "sanity check resume.pdf for the partner solutions architect role at Datadog before I hit submit, jd is in jd.txt in the same folder", "should_trigger": true},
+  {"query": "which is better for the Stripe solutions engineer job, v6 or v7 of my resume? both docx are in roles/stripe-se/", "should_trigger": true},
+  {"query": "is my resume ready to send to snowflake? i pasted the job below\n\nPartner Sales Engineer, Snowflake... (posting text)", "should_trigger": true},
+  {"query": "what am I leaving out of my resume for this customer success manager posting? my notes are in profile/career-inventory.md", "should_trigger": true},
+  {"query": "score my CV for this TAM job at Twilio, be harsh, how would the hiring manager read it", "should_trigger": true},
+  {"query": "here's the alliances manager JD from lever and my resume pdf, does it hold up? what would a recruiter flag", "should_trigger": true},
+  {"query": "critique the one-pager I'm sending for the AWS partner SA opening — is the projects section too big?", "should_trigger": true},
+  {"query": "I tweaked the summary line, can you compare the new resume to the one I sent last week for the same Okta role", "should_trigger": true},
+  {"query": "run the resume review on Jane_Resume_Final.pdf vs the forward deployed engineer posting at anthropic", "should_trigger": true},
+  {"query": "convert my resume.docx to pdf so I can upload it", "should_trigger": false},
+  {"query": "write me a resume from scratch, I was a nurse for 8 years and want to move into healthcare sales", "should_trigger": false},
+  {"query": "draft my 'Why Anthropic?' answer for the application form, 200 words", "should_trigger": false},
+  {"query": "write a cover letter for the Databricks partner manager job using my resume", "should_trigger": false},
+  {"query": "what careers should I look at with a chemistry degree and 10 years in retail?", "should_trigger": false},
+  {"query": "extract the text from this resume pdf into a markdown file", "should_trigger": false},
+  {"query": "find me partner SA job postings at AI companies in Austin posted this week", "should_trigger": false},
+  {"query": "change the font in my resume docx to Calibri and fix the bullet indentation", "should_trigger": false},
+  {"query": "review this job description for bias — I'm the hiring manager writing it", "should_trigger": false},
+  {"query": "summarize this candidate's resume for my interview panel tomorrow", "should_trigger": false}
+]

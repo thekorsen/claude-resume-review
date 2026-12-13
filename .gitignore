@@ -1,0 +1,79 @@
+# --- Review outputs and anything that can hold personal data ---
+reviews/
+**/reviews/
+.review-ws/
+render/
+**/render/
+jd/
+runs/
+ledger.csv
+*.ledger.csv
+aggregate.json
+stage-b.md
+role-context*.md
+!skill/resume-review/references/role-context-template.md
+!agents/role-context-author.md
+candidate-constraints*.md
+career-inventory*.md
+profile/
+interviews/
+sources/
+resumes/
+searches/
+resume-build/
+content-v*.json
+data/
+data/reference-sets/
+evals/resume-review/
+
+# Documents: resumes and renders are personal. No fixtures are committed;
+# whitelist a clearly fictional fixture explicitly if one is ever added, e.g.
+# !examples/fictional-*.pdf
+*.docx
+*.doc
+*.pdf
+*.png
+*.rtf
+*.pages
+
+# Benchmark-mining downloads and outputs (datasets are not redistributed)
+benchmark-mining/data/
+benchmark-mining/postings/
+benchmark-mining/*.csv
+benchmark-mining/*.parquet
+benchmark-mining/*_out.json
+benchmark-mining/post_examples.json
+benchmark-mining/p_*.json
+benchmark-mining/gh_*.json
+benchmark-mining/ashby_*.json
+benchmark-mining/lever_*.json
+
+# LibreOffice private profiles and copied fonts (fonts are proprietary: never commit)
+lo-profile/
+**/Library/Caches/
+*.ttf
+*.otf
+*.ttc
+*.woff
+*.woff2
+
+# Secrets and local settings
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*.pfx
+*credentials*
+*secret*
+*token*
+.netrc
+.claude/settings.local.json
+settings.local.json
+
+# Tooling noise
+__pycache__/
+*.pyc
+.DS_Store
+*.swp
+*.bak
