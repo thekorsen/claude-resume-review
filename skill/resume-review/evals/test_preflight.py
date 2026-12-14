@@ -26,10 +26,12 @@ def build(path):
         para("Built cost effective dashboards for 40 widget customers.", True),
         para("Demoed prototypes to buyers and negotiate pricing; wrote the onboarding guide.", True),
         para("Ran 12 workshops for partner teams.", True),
+        para("Leads a 5-person support pod; and owns the escalation runbook.", True),
         para("Shipped a tool: inventory sync: ", True, ("rId7", "widget-sync")),
         para("Published a demo app. Repo: ", True, ("rId8", "demo-app")),
         para("Globex | Analyst | 03/2020 - Dec 2022"),
         para("Analyzed  churn for 3 regions", True),
+        para("Built weekly churn reports.", True),
     ])
     doc = f'<?xml version="1.0" encoding="UTF-8"?><w:document {NS}><w:body>{body}' \
           '<w:sectPr><w:pgMar w:top="720" w:bottom="720" w:left="720" w:right="720"/></w:sectPr></w:body></w:document>'
@@ -56,6 +58,8 @@ EXPECT = [  # (severity, check, substring of detail or quote)
     ("warn", "copyedit", "ends without a period"),
     ("warn", "copyedit", "mixed date formats"),
     ("info", "copyedit", "double space"),
+    ("warn", "copyedit", "conjunction right after a semicolon"),
+    ("warn", "copyedit", "opens in third person"),
 ]
 
 
@@ -74,9 +78,11 @@ def main():
     extra = [f for f in F if f["severity"] == "error" and "widget-sync" not in f["detail"]]
     # The "Repo: demo-app" bullet must NOT be flagged for its missing period.
     repo_flagged = any("period" in f["detail"] and "demo-app" in f["quote"] for f in F)
+    # Only the planted third-person bullet may get the opening-voice warning.
+    voice_extra = [f for f in F if "third person" in f["detail"] and not f["quote"].startswith("Leads")]
     print(json.dumps({"findings": len(F), "missing": missing, "unexpected_errors": extra,
-                      "repo_label_wrongly_flagged": repo_flagged}, indent=1))
-    sys.exit(1 if missing or extra or repo_flagged else 0)
+                      "repo_label_wrongly_flagged": repo_flagged, "voice_false_positives": voice_extra}, indent=1))
+    sys.exit(1 if missing or extra or repo_flagged or voice_extra else 0)
 
 
 if __name__ == "__main__":

@@ -136,6 +136,7 @@ install.sh  LICENSE (MIT)  NOTICE.md (dataset attribution)
 
 ## Changelog
 
+- **r3.1 (2026-12-13).** Preflight: two copyedit checks, a conjunction right after a semicolon ("; and") and a bullet that opens in third person ("Leads") when its role's other bullets open with base or past verbs. Fixture test extended. Scoring unchanged.
 - **r3 (2026-12-13).** Preflight mode and intake step (`preflight.py`, `pdf_lines.swift`; fictional fixture test `evals/test_preflight.py`). Defect codes `mixed_voice` and `layout_dependent_reference`. `real_gaps` and `human_read_ratings` in the scorer JSON. `rating_splits` and `band_status` in `aggregate.py`. Rubric v4.2 (R7, what counts as an item). The aggregator returns text only; `save_handback.py` and `split_aggregate.py` save run reports and split the aggregator's reply. File hashes in `render-info.json`. r2 and r3 scores are not directly comparable.
 - **r2 (2026-12-13).** Controlled defect codes and normalizer, recurring-mention rule, band-change escalation, R6 single-item sections, tier-L border note. First public release.
 

@@ -22,7 +22,9 @@ Checks (severity error | warn | info):
               near-empty last page (warn)
   copyedit    unhyphenated compound modifiers before a noun (warn); past/present tense mismatch
               inside one bullet (warn); inconsistent bullet-ending periods (warn); two or more colons in
-              one bullet (warn); mixed date formats (warn); double spaces (info)
+              one bullet (warn); mixed date formats (warn); double spaces (info); a conjunction right
+              after a semicolon ("; and", "; but") (warn); a bullet opening in third person ("Leads")
+              when its role's other bullets open with base or past forms (warn)
 Heuristics are deliberately conservative but not perfect: treat warnings as things to look at.
 """
 import argparse, json, pathlib, re, subprocess, sys, urllib.parse, zipfile
@@ -334,6 +336,50 @@ def check_bullets(bullets, f):
         check_tense(b, "bullet", f)
 
 
+def check_semicolon_conj(paras_text, f):
+    for t in paras_text:
+        m = re.search(r";\s+(and|but|or|so)\b", t)
+        if m:
+            f.append(finding("warn", "copyedit", f"conjunction right after a semicolon ('; {m.group(1)}'): "
+                             "use a comma, or drop the conjunction", "text",
+                             t[max(0, m.start() - 40):m.end() + 30]))
+
+
+def opening_voice(text):
+    """'third' (Leads), 'base' (Lead), 'past' (Led) or None, from the bullet's first verb."""
+    words = re.findall(r"[A-Za-z][A-Za-z\-]*", text[:40])
+    while words and words[0].lower() in ADVERBS:
+        words = words[1:]
+    if not words:
+        return None
+    w = words[0].lower()
+    if w in PAST:
+        return "past"
+    if w in VERBS:
+        return "base"
+    stems = [w[:-1]] if w.endswith("s") else []
+    if w.endswith("es"):
+        stems.append(w[:-2])
+    if w.endswith("ies"):
+        stems.append(w[:-3] + "y")
+    if any(st in VERBS for st in stems):
+        return "third"
+    return None
+
+
+def check_opening_voice(groups, f):
+    """Within one role's bullets, flag third-person openings ('Leads') when siblings open with
+    base or past forms ('Lead', 'Built'): the page switches from resume voice to third person."""
+    for g in groups:
+        voices = [(b, opening_voice(b)) for b in g]
+        third = [b for b, v in voices if v == "third"]
+        other = [b for b, v in voices if v in ("base", "past")]
+        if third and other and len(third) < len(other):
+            for b in third:
+                f.append(finding("warn", "copyedit", "bullet opens in third person, unlike the other bullets "
+                                 f"in its role ({len(other)} open with base or past verbs)", "bullet", b))
+
+
 def check_dates(text, f):
     kinds = {}
     for m in re.finditer(rf"(?i)\b(?:({MONTHS3})|(sept)|({MONTHS_FULL}))\.?\s+(19|20)\d\d\b", text):
@@ -398,6 +444,18 @@ def main():
     # copyedit: docx paragraphs if available, else PDF bullets
     bullets = [p["text"] for p in paras if p["bullet"]] if paras else pdf_bul
     check_bullets(bullets, f)
+    # role groups: consecutive bullet paragraphs (docx); without a docx, all PDF bullets form one group
+    groups, cur = [], []
+    for p in paras:
+        if p["bullet"]:
+            cur.append(p["text"])
+        elif cur:
+            groups.append(cur)
+            cur = []
+    if cur:
+        groups.append(cur)
+    check_opening_voice(groups if paras else [pdf_bul], f)
+    check_semicolon_conj([p["text"] for p in paras] if paras else pdf_text, f)
     body = "\n".join(p["text"] for p in paras) if paras else page_text
     check_dates(body, f)
     check_spaces([p["text"] for p in paras] if paras else pdf_text, f)
