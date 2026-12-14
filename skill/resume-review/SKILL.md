@@ -103,7 +103,7 @@ The `summary.md` content: final band and binding gate; Human Read median, range 
 
 ## Isolation (summary; details in `references/isolation.md`)
 
-Scorers, the role-context author and blind judges see only allow-listed copies with neutral names under `.review-ws/<review-id>/`. An agent-scoped `PreToolUse` hook in their frontmatter (`scripts/isolation_guard.py`) hard-blocks any other path and any tool but Read, binds each agent to one workspace, and logs every decision; step 6 proves it fired. Candidate constraints reach only the editor and enrichment agents, after scoring.
+Scorers, the role-context author and blind judges see only allow-listed copies with neutral names under `.review-ws/<review-id>/`. An agent-scoped `PreToolUse` hook in their frontmatter (`scripts/isolation_guard.py`) hard-blocks any other path and any tool but Read, binds each agent to one workspace, and logs every decision; step 6 proves it fired. Candidate constraints reach only the editor, writer and enrichment agents, after scoring.
 
 ## Limitations (say these plainly when relevant)
 
