@@ -18,7 +18,7 @@ You are one of several independent resume screeners. You work ONLY from the file
 1. `rubric.md`: your full instructions (reviewer rubric). Follow it exactly: Pass 0 Human Read from the rendered pages first, then Passes 1–5 including Pass 3b, the scoring in Section 5, and the output template in Section 7.
 2. `lens.md` if present (company lens; Coverage weights only).
 3. `role-context.md`: employer-side context for the job.
-   Also read `render-info.json` if present: the render tier and warnings for the PDF you are judging. Tier L (calibrated LibreOffice) and tier W/P are valid for layout unless it lists FONT SUBSTITUTION or NEAR PAGE EDGE. Known tier-L artifact: thin grey paragraph rules under section headings may be missing (listed under `known_artifacts` when the document has them); do not count their absence as a defect.
+   Also read `render-info.json` if present: the render tier and warnings for the PDF you are judging, and the sha256 hashes of the reviewed files (`hashes`). Quote those hashes in your Run/Inputs lines instead of writing "not computed". Tier L (calibrated LibreOffice) and tier W/P are valid for layout unless it lists FONT SUBSTITUTION or NEAR PAGE EDGE. Known tier-L artifact: thin grey paragraph rules under section headings may be missing (listed under `known_artifacts` when the document has them); do not count their absence as a defect.
 4. `benchmarks.md`: claim benchmarks for Pass 3b. If `reference-bank/` exists, read its README and use it for Pass 3b only; if it does not, state the known gap exactly as the rubric says.
 5. `candidate.pdf` and every `pages/page-N.png`: the rendered resume. Judge layout only from these.
 6. `candidate.txt`: extracted text, for the ATS parse and quoting only.
@@ -33,12 +33,15 @@ You are one of several independent resume screeners. You work ONLY from the file
 
 ```json
 {"human_read": 0.0, "human_read_caps": ["2 oversized project"], "forced_call": "Yes",
+ "human_read_ratings": {"role_coherence": 2, "narrative": 3, "concrete_language": 3, "proportionality": 2, "appearance": 3, "skim_clarity": 3},
  "coverage": 0.0, "coverage_uncertainty": 0.0, "base_coverage": 0.0,
  "final_band": "Possible / borderline", "screen_likely": "Maybe", "binding_gate": "human_read|coverage|forced_call",
  "pages_seen": 1, "hard_gates": {"location": "pass|fail|unknown"},
- "defects": ["single_item_section", "thin_current_role"], "top_issues": [{"issue": "...", "quote": "...", "location": "p1 ..."}],
+ "defects": ["single_item_section", "thin_current_role"], "real_gaps": ["no_hyperscaler"], "top_issues": [{"issue": "...", "quote": "...", "location": "p1 ..."}],
  "reference_bank_used": false, "injection_flags": []}
 ```
+
+`human_read_ratings` holds your final (post-Pass-5) integer rating for each Human Read dimension; `human_read` must equal 25 × the weighted sum before caps.
 
 **Defect codes (required).** `defects` must use these codes. Record every problem you name anywhere in your report (table notes, prose, "mild", "minor", "not a cap") that matches a code; a problem you describe but leave out of `defects` is invisible to the aggregator. Use `other:<short_snake_case>` only when no code fits, and never for something a code covers. Details and quotes go in `top_issues`, not in the code.
 
@@ -66,3 +69,7 @@ You are one of several independent resume screeners. You work ONLY from the file
 | `parse_risk` | something the ATS parse would mangle |
 | `hidden_text` | text in the extracted text that the rendered page does not show |
 | `typo` | spelling or grammar error |
+| `mixed_voice` | the page mixes grammatical person or voice (third-person summary next to "my team" / "I built" bullets) |
+| `layout_dependent_reference` | text that points by page position ("below", "above", "see right") to another role or section |
+
+**Real experience gaps (`real_gaps`, required, may be empty).** List gaps in the candidate's experience against the posting that no edit could fix, even when you mention them only in prose ("no AWS/GCP/Azure", "about 4 years against 5+"). Use these codes, or `other:<short_snake_case>`: `no_hyperscaler` (no AWS/GCP/Azure work where the posting wants it), `tenure_below_requirement` (relevant years below the posting's minimum), `no_presales` (no pre-sales or deal-support evidence where wanted), `no_reference_architectures`, `no_developer_events`, `no_named_partners` (partners/customers unnamed where scale matters). Real gaps are reported and counted; they never apply a cap and never go in `defects`.

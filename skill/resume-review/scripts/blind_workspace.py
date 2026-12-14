@@ -112,7 +112,11 @@ def cmd_scorers(a):
                 "font_substitution": (mj.get("fonts") or {}).get("substituted"),
                 "free_space_last_page_in": (mj.get("fit") or {}).get("free_space_last_page_in"),
                 "warnings": mj.get("warnings", []),
-                "known_artifacts": mj.get("known_artifacts", [])}
+                "known_artifacts": mj.get("known_artifacts", []),
+                # sha256 of what the scorer reads, so reports can quote them (scorers have Read only).
+                "hashes": {k: sha(v) for k, v in base.items()
+                           if k in ("candidate.pdf", "rubric.md", "role-context.md", "lens.md", "benchmarks.md")
+                           and pathlib.Path(v).is_file()}}
         info_path = active() / "_render-info.json"
         info_path.parent.mkdir(parents=True, exist_ok=True)
         info_path.write_text(json.dumps(info, indent=2))

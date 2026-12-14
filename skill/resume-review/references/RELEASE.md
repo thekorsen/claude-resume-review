@@ -1,14 +1,27 @@
 # Release record
 
-**Current: release r2, 2026-12-13** (rubric v4.1). The released files in `references/` are frozen copies of an authoring "lab" that is not part of this repository. Do not edit them in place: change the lab, rerun your evals harness, then re-release and update this file. Every review manifest records the released hashes.
+**Current: release r3, 2026-12-13** (rubric v4.2). The released files in `references/` are frozen copies of an authoring "lab" that is not part of this repository. Do not edit them in place: change the lab, rerun your evals harness, then re-release and update this file. Every review manifest records the released hashes.
 
 | Released file | Source version | sha256 (public copy) | Notes |
 |---|---|---|---|
-| `reviewer-rubric.md` | lab rubric v4.1 | `f5366aa22308008c6e787a5fec8e94d85094b385e32ba4501ab8e53cd0a250b1` | lab text + release patches R2–R4 (`release-patches.diff`) + public-copy edit P1 |
+| `reviewer-rubric.md` | lab rubric v4.2 | `4840a4c4a935ba566927971e79cceb26ae43e45abba190846d38ff44d5d85561` | lab text + release patches R2–R4 (`release-patches.diff`) + public-copy edit P1 |
 | `claim-benchmarks.md` | v1 (2026-12-12) | `5c3182fc275d28b96f0914abc4f769a54d955be719781eb189c5fdda67cdedfd` | public-copy edit P1 |
 | `lenses/` | none shipped | | write your own from `lenses/_template.md` |
 
 Check: `shasum -a 256 references/reviewer-rubric.md references/claim-benchmarks.md`.
+
+## Release r3, 2026-12-13
+Driven by the first full r2 review and a hand-edit round in which the reviewer missed mechanical problems that a person caught (a relative hyperlink, a 6 MB docx with embedded fonts, a one-word last line, a wrapped contact line, copyedit slips).
+
+**Comparability:** R7 and the new scorer fields change what scorers record, so **r2 and r3 results are not directly comparable**. Compare versions within one release.
+
+- **R7. What counts as an item** (rubric v4.2). For `single_item_section`, an item is a delivered artifact or project; learning statements, tool or skill lists and coursework are not items.
+- **New defect codes** `mixed_voice` and `layout_dependent_reference`, with normalizer rules for their common free-text variants. On the r2 runs that prompted them, re-aggregation took unmapped `other:` labels from 7 to 0.
+- **`real_gaps`** in the scorer JSON (e.g. `no_hyperscaler`, `tenure_below_requirement`, `no_presales`): experience gaps no edit can fix, counted for consensus, never capped.
+- **`human_read_ratings`** in the scorer JSON and **`rating_splits`** in `aggregate.py`: which Human Read dimension the runs disagree on, and whether that split changes the final band. Older runs are parsed from prose and marked as such.
+- **Unsettled band:** `band_status` (settled | unsettled). Escalation still happens only at N=3; at N≥5 the reasons are reported as `unsettled_reasons`.
+- **Plumbing:** the aggregator returns delimited text and never writes files; `split_aggregate.py` writes summary.md and report.md, and `save_handback.py` saves each agent's report verbatim from its transcript. `render-info.json` carries file hashes for scorers to quote.
+- **Preflight (new, not scored):** `preflight.py` + `pdf_lines.swift`. Links (relative targets, http, link text that hides the URL), docx size and embedded fonts, short last lines, wrapped header lines, free space, and copyedit heuristics (unhyphenated compound modifiers, tense changes inside a bullet, inconsistent bullet-ending periods, repeated colons, mixed date formats, double spaces). Standalone mode and part of intake; never shown to scorers. Test: `evals/test_preflight.py` (fictional fixture, 10 planted defects, all found). On a real hand-edited resume it found every mechanical problem a person had caught, with no false errors; on the corrected version it reported one genuine warning.
 
 ## Patch history
 - **R1. Cap 2 true positive.** A side project given its own section with a bullet of 3+ rendered lines is an oversized-project defect wherever the section sits; do not call it "marginal". (Lab v4.1.)
@@ -17,6 +30,7 @@ Check: `shasum -a 256 references/reviewer-rubric.md references/claim-benchmarks.
 - **R4. Lens path.** The lens is read as `lens.md` in the scorer workspace.
 - **R5. Calibrated LibreOffice tier (L).** Replaces "only Word's export counts": tier L (LibreOffice with the document's own fonts) is accepted for layout unless the manifest shows FONT SUBSTITUTION or NEAR PAGE EDGE. Tier L does not draw paragraph bottom borders; their absence is not a defect. (Lab v4.1.)
 - **R6. Single-item sections (r2; threshold-gaming fix).** A section holding a single item, or a personal or hobby project with its own section, is a Proportionality defect at any length (`single_item_section`, Proportionality at most 2). Conventional one-entry sections (Summary, Skills, one degree) are exempt. "Thresholds trigger caps; they are not safe harbours." Why: R1 capped only projects of 3+ lines, so trimming the bullet to 2 lines escaped it; in a 5-run review all 5 scorers noticed the one-item section in prose and none recorded a defect. (Lab v4.1.)
+- **R7. What counts as an item (r3).** See Release r3.
 - **P1. Public-copy edit.** Citations to one specific job posting were generalized; no rule changed.
 
 ## Skill changes in r2 (not rubric)

@@ -26,6 +26,19 @@ Escalate (add 2 runs, to N=5) only when N == 3 and either:
     The final band (rubric 5.10: lower of the Human Read and Coverage bands, at most
     Possible if the majority forced call is No-side) is computed at the low and high ends;
     escalate only if they differ. Being merely "near" an edge is not enough.
+At N >= 5 there is no further escalation. If the plausible range still spans two final
+bands (or the calls still split), `band_status` is "unsettled" and the reasons go in
+`unsettled_reasons`; `escalate_reasons` is used only at N == 3.
+
+Rating splits. `rating_splits` lists, per Human Read dimension, the distinct integer
+ratings the runs gave. Ratings come from the scorer JSON `human_read_ratings`, or, for
+older runs, from a conservative prose parse (marked "source": "prose"). A split
+dimension is flagged `changes_band` when moving it from its lowest to its highest value,
+with every other dimension at its median and Coverage at its median, changes the final band.
+
+Real gaps. `real_gaps` (scorer JSON, controlled codes or `other:`) are counted like
+defects (consensus at the same threshold) but never cap and never drive the band.
+
 Noise floors: Coverage 1.5 measured (dev set, 2026-12-12); Human Read 8 is a placeholder
 until an A/A run measures it.
 """
@@ -45,8 +58,19 @@ DEFECT_CODES = [
     "mirrored_title", "vague_earlier_roles", "older_roles_disproportionate", "concurrent_roles_no_cue",
     "small_number_core_claim", "hiding_pattern", "hedged_core_job", "posting_shaped", "parse_risk",
     "hidden_text", "typo", "thin_current_role", "unattributed_outcome_claim", "date_format_inconsistency",
-    "single_item_section", "posting_echo", "location_gate_unknown",
+    "single_item_section", "posting_echo", "location_gate_unknown", "mixed_voice",
+    "layout_dependent_reference",
 ]
+REAL_GAP_CODES = ["no_hyperscaler", "tenure_below_requirement", "no_presales", "no_reference_architectures",
+                  "no_developer_events", "no_named_partners"]
+
+# Human Read dimensions (rubric 5.9): key, weight, prose pattern for older runs without JSON ratings.
+HR_DIMS = [("role_coherence", 0.25, r"role coherence"),
+           ("narrative", 0.20, r"narrative(?: and credibility)?"),
+           ("concrete_language", 0.15, r"concrete(?:, specific)?(?: language)?"),
+           ("proportionality", 0.15, r"proportionality"),
+           ("appearance", 0.15, r"(?:professional )?appearance"),
+           ("skim_clarity", 0.10, r"skim(?: clarity)?")]
 
 # Conservative normalizer for `other:` labels: (code, [regexes that must ALL match]).
 # A label is mapped only if exactly one code matches.
@@ -62,6 +86,8 @@ NORMALIZE = [
     ("hedged_core_job", [r"\bhedg"]),
     ("page_spill", [r"\bspill"]),
     ("typo", [r"\btypo"]),
+    ("mixed_voice", [r"pronoun|\bvoice\b|first person"]),
+    ("layout_dependent_reference", [r"cross (role )?reference|layout (dependent )?reference|reference below|\bbelow\b"]),
 ]
 
 # Prose phrases for the recurring-mention scan (specific on purpose; noisy codes omitted).
@@ -89,6 +115,11 @@ def prose(text):
     return re.sub(r"```json\s*\{.*?\}\s*```", "", text, flags=re.S)
 
 
+def normalize_gap(label):
+    s = str(label).strip().lower()
+    return s if s in REAL_GAP_CODES or s.startswith("other:") else "other:" + re.sub(r"\W+", "_", s).strip("_")
+
+
 def normalize(label):
     """Return a controlled code for a defect entry, or the entry unchanged."""
     s = str(label).strip()
@@ -100,6 +131,26 @@ def normalize(label):
     text = re.sub(r"[_\-]+", " ", low[6:])
     hits = [code for code, pats in NORMALIZE if all(re.search(p, text) for p in pats)]
     return hits[0] if len(hits) == 1 else s
+
+
+def hr_ratings(j, text):
+    """Per-dimension Human Read ratings: from JSON if present, else a conservative prose parse."""
+    js = j.get("human_read_ratings")
+    if isinstance(js, dict) and js:
+        return {k: int(v) for k, v in js.items() if isinstance(v, (int, float))}, "json"
+    # Prose fallback: the ratings block of the Human Read section, e.g. "Role coherence **2**",
+    # "| Role coherence | 0.25 | 2 |", "Role coherence 2 (...)". First match per dimension wins.
+    sec = text.split("## Hard gates")[0]
+    out = {}
+    for key, _w, pat in HR_DIMS:
+        m = re.search(r"(?im)^[^\n]*?\b" + pat + r"\b(?:\*\*)?\s*(?:\|\s*0?\.\d+\s*)?\|?\s*\*{0,2}([0-4])\*{0,2}(?:\s|\||:|\(|,|$)", sec)
+        if m:
+            out[key] = int(m.group(1))
+    return out, "prose"
+
+
+def hr_from(r):
+    return round(25 * sum(w * r[k] for k, w, _ in HR_DIMS), 1)
 
 
 def band_index(name):
@@ -145,6 +196,12 @@ def main():
     calls = [str(r.get("forced_call", "")).strip() for r in runs.values()]
     bands = [band_index(r.get("final_band")) for r in runs.values()]
 
+    gaps, gap_runs = Counter(), {}
+    for k, r in runs.items():
+        for g in set(normalize_gap(x) for x in r.get("real_gaps", []) or []):
+            gaps[g] += 1
+            gap_runs.setdefault(g, []).append(k)
+
     normalized, defects, defect_runs = {}, Counter(), {}
     for k, r in runs.items():
         codes = set()
@@ -187,6 +244,36 @@ def main():
          f"{' (capped at 60)' if consensus_caps else ''}, Coverage {cov_lo:.1f}–{cov_hi:.1f} "
          f"(run range ∪ median ± floor)"] if straddle else [])
 
+    # Rating splits per Human Read dimension.
+    ratings, sources = {}, set()
+    for k in runs:
+        rr, src = hr_ratings(runs[k], texts[k])
+        ratings[k] = rr
+        sources.add(src)
+    splits = {}
+    complete = [rr for rr in ratings.values() if all(d in rr for d, _, _ in HR_DIMS)]
+    if complete:
+        med = {d: statistics.median_low([rr[d] for rr in complete]) for d, _, _ in HR_DIMS}
+        for d, w, _ in HR_DIMS:
+            vals = sorted({rr[d] for rr in ratings.values() if d in rr})
+            entry = {"values": vals, "by_run": {k: ratings[k].get(d) for k in ratings}}
+            if len(vals) > 1:
+                lo, hi = dict(med), dict(med)
+                lo[d], hi[d] = vals[0], vals[-1]
+                hr_l, hr_h = hr_from(lo), hr_from(hi)
+                if consensus_caps:
+                    hr_l, hr_h = min(hr_l, CAP_CEILING), min(hr_h, CAP_CEILING)
+                b_l = final_band(hr_l, med_cov, no_majority)
+                b_h = final_band(hr_h, med_cov, no_majority)
+                entry.update({"human_read_at_low": round(hr_l, 1), "human_read_at_high": round(hr_h, 1),
+                              "changes_band": b_l != b_h,
+                              "bands": [BANDS[b_l], BANDS[b_h]]})
+            splits[d] = entry
+    rating_note = ("ratings parsed from prose (older runs): check against the run reports"
+                   if "prose" in sources else "ratings from scorer JSON")
+    if not complete:
+        rating_note = "per-dimension ratings not found in any run"
+
     call_majority = Counter(calls).most_common(1)[0][0]
     known = [b for b in bands if b is not None]
     out = {
@@ -210,7 +297,13 @@ def main():
                        "human_read": [round(hr_lo, 1), round(hr_hi, 1)],
                        "coverage": [round(cov_lo, 1), round(cov_hi, 1)]},
         "escalate": n == 3 and bool(reasons),
-        "escalate_reasons": reasons,
+        "escalate_reasons": reasons if n == 3 else [],
+        "band_status": "unsettled" if reasons else "settled",
+        "unsettled_reasons": reasons if n >= 5 else [],
+        "rating_splits": splits,
+        "rating_splits_note": rating_note,
+        "real_gaps": {"consensus": sorted(g for g, c in gaps.items() if c >= need),
+                      "counts": dict(gaps), "runs": gap_runs},
         "median_run": min(runs, key=lambda k: (abs(runs[k]["human_read"] - med_hr), k)),
         "noise_floors": {"human_read": a.hr_floor, "coverage": a.cov_floor,
                          "human_read_floor_status": "placeholder (not yet measured)"},

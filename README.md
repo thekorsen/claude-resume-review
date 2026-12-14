@@ -11,6 +11,7 @@ It was built for one job search and then made general. Most of the design below 
 | **full** (default) | "review resume.docx for this posting: <url>" | Final band, Human Read and Coverage medians with ranges, consensus issues with quotes and page locations, ranked edits, questions |
 | **compare** | "is v8 better than v7 for this job?" | Both versions scored, plus 6 rubric-blind judge runs in both A/B orders and an acceptance decision |
 | **enrichment** | "what am I leaving out for this job?" | Experience you have documented in your own notes but left off the resume, with citations and line costs |
+| **preflight** | "check my edits before I send" | About 30 s of mechanical checks, no agents, no posting needed: broken or hidden links, file size and embedded fonts, one-word last lines, a wrapped contact line, copyedit slips |
 
 Inputs: a `.docx` and/or `.pdf`, plus a posting URL (Greenhouse, Lever and Ashby are fetched through their public APIs), a file, or pasted text.
 
@@ -20,7 +21,7 @@ The orchestrator (the skill itself) never scores and never reads the rubric. Eac
 
 ```mermaid
 flowchart LR
-  U([resume + posting]) --> I[review-intake<br/>fetch_jd.py, render.py]
+  U([resume + posting]) --> I[review-intake<br/>fetch_jd.py, render.py,<br/>preflight.py]
   I -->|jd.txt| A[role-context-author<br/>posting only, never the resume]
   I -->|pages + text| W[(blinded workspaces<br/>.review-ws/run-K)]
   A -->|role context| W
@@ -34,10 +35,10 @@ flowchart LR
   H{{isolation_guard.py<br/>PreToolUse hook}} -. guards .-> A & S1 & S2 & S3
 ```
 
-1. **Intake.** The posting is normalized and the resume is rendered to a PDF and page images: headless LibreOffice by default, Microsoft Word on request.
+1. **Intake.** The posting is normalized and the resume is rendered to a PDF and page images: headless LibreOffice by default, Microsoft Word on request. A deterministic **preflight** then checks mechanics (see below); its results go to the user and the editor, never to the scorers.
 2. **Role context.** An isolated agent writes the employer-side brief from the posting alone. It is cached by posting hash.
 3. **Scoring.** Three `resume-scorer` agents run in parallel. Each sees only a neutral-named copy of the pages, the text, the role context, the rubric and the benchmarks.
-4. **Aggregation.** `aggregate.py` computes medians and ranges and counts consensus defects by code. It also decides whether to add two runs (N=5).
+4. **Aggregation.** `aggregate.py` computes medians and ranges, counts consensus defects and real experience gaps by code, and shows which Human Read rating the runs split on. It also decides whether to add two runs (N=5); after five, an undecided band is reported as **unsettled** rather than hidden.
 5. **Stage B.** `resume-editor` reads the candidate's constraints and career notes. It proposes edits ranked by their effect on the final band, never by points.
 
 ## Design decisions, and why
@@ -55,6 +56,10 @@ flowchart LR
 **Controlled defect codes, plus a recurring-mention rule.** In one 5-run review, each scorer described the same issues in its own words ("thin concurrent role", "partner role thin (no scope/outcome)", …), so exact-match aggregation found **0** consensus defects. Scorers now record codes from a fixed vocabulary (`thin_current_role`, `unattributed_outcome_claim`, `single_item_section`, …), with `other:` only as a fallback. A conservative normalizer maps an `other:` label only when exactly one keyword rule matches. On those five runs, consensus went from 0 to 4. If 3 or more runs *mention* an element in prose that no run recorded as a defect, it is still reported as a finding.
 
 **The threshold-gaming lesson (release patch R6).** The rubric capped a side project that had its own section and a bullet of 3+ lines. When that bullet was trimmed to 2 lines, the rule stopped firing. All five scorers still noticed the one-item section in prose, and none recorded a defect. R6 makes a single-item section, or a hobby project with its own section, a Proportionality defect at any length, and states the general rule: *thresholds trigger caps; they are not safe harbours.* Any numeric threshold in a rubric invites trimming to just under it.
+
+**Mechanical checks don't need a judge (preflight, r3).** After the candidate hand-edited a resume, a person caught what the reviewers had not: a hyperlink pointing at a bare repo name, a 6 MB docx full of embedded fonts, a one-word last line, a contact line that wrapped, an unhyphenated "cost effective", a tense change inside one bullet. None of these needs an LLM. `preflight.py` checks them deterministically: links in the docx and the PDF (relative targets, `http`, link text that hides the URL so it is lost on paper or after an ATS strips links), file size and embedded fonts, short last lines and wrapped header lines from PDF line geometry, and copyedit heuristics (compound modifiers, tense changes inside a bullet, inconsistent final periods, repeated colons, mixed date formats, double spaces). On that real edit it caught every problem the person had found, with no false errors. It is a heuristic: warnings are things to look at.
+
+**Disagreements are located, not just measured (r3).** A Human Read moves in steps of about 4–6 points because each rating is an integer, so one scorer's 2 vs 3 on a single dimension can swing the band. Scorers now report their six ratings, and `aggregate.py` lists each split dimension and whether flipping it changes the final band ("the band turns on Narrative: 2 in two runs, 3 in three"). The item rule was tightened too (R7): for a one-item section, an item is a delivered artifact; a "learned from each tool I tried" line is not a second item.
 
 **Headless LibreOffice rendering, calibrated against Word.** Layout is judged only from rendered pages, because plain text flattens hierarchy and hides page spills. On macOS, LibreOffice cannot see `/System/Library/Fonts/Supplemental`, so it silently swapped Verdana for a serif font and showed a 2-page resume as 1 page. `lo_export.py` therefore copies the fonts the document declares into a **private LibreOffice profile** (in `~/Library/Caches/resume-review/lo-profile`, outside any repository). A render flags `FONT SUBSTITUTION` if a declared font is not embedded, and `NEAR PAGE EDGE` if less than 0.25 in is free on the last page. Calibration on five resumes against Word for Mac exports: page counts matched 5/5, including a 2-page spill, and the last line landed within 2–7 px at 150 dpi. The one known difference is that LibreOffice does not draw paragraph bottom borders; scorers are told about it. Word export (`--engine word`) is still available as a final pre-submission check. It never closes your documents and aborts if one has unsaved edits.
 
@@ -110,7 +115,7 @@ Results go to `<role folder>/reviews/<date>-<resume>-full/`. If the role folder 
 - **The Human Read noise floor is a placeholder.** The benchmarks are rough (resume-builder skew; postings from a one-day snapshot) and age.
 - **Partly macOS-specific.** Rendering uses Swift helpers and `textutil`; Word export uses AppleScript.
 - **Costly.** A full review runs 5–7 agents, or more in compare mode.
-- r2 changes (defect codes, escalation, R6) passed unit tests on real run data but have not yet been validated by a full end-to-end run.
+- r2 was validated by one full 5-run review. r3 changes passed unit tests and a re-aggregation of real runs, not yet a full review. Preflight's copyedit checks are heuristics with known blind spots (they check tense only for verbs in a fixed list, and only within one bullet).
 
 ## Privacy and security
 
@@ -122,12 +127,17 @@ Results go to `<role folder>/reviews/<date>-<resume>-full/`. If the role folder 
 ## Repository layout
 
 ```
-skill/resume-review/    SKILL.md, references/ (rubric, benchmarks, templates, release record), scripts/, evals/ (trigger evals)
+skill/resume-review/    SKILL.md, references/ (rubric, benchmarks, templates, release record), scripts/, evals/ (trigger evals, preflight fixture test)
 agents/                 the seven phase agents ({{PROJECT_DIR}} is filled by install.sh)
 benchmark-mining/       maintainer scripts that produced claim-benchmarks.md
 examples/               fictional posting, fictional resume, illustrative output
 install.sh  LICENSE (MIT)  NOTICE.md (dataset attribution)
 ```
+
+## Changelog
+
+- **r3 (2026-12-13).** Preflight mode and intake step (`preflight.py`, `pdf_lines.swift`; fictional fixture test `evals/test_preflight.py`). Defect codes `mixed_voice` and `layout_dependent_reference`. `real_gaps` and `human_read_ratings` in the scorer JSON. `rating_splits` and `band_status` in `aggregate.py`. Rubric v4.2 (R7, what counts as an item). The aggregator returns text only; `save_handback.py` and `split_aggregate.py` save run reports and split the aggregator's reply. File hashes in `render-info.json`. r2 and r3 scores are not directly comparable.
+- **r2 (2026-12-13).** Controlled defect codes and normalizer, recurring-mention rule, band-change escalation, R6 single-item sections, tier-L border note. First public release.
 
 ## License
 
