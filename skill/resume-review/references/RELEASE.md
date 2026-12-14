@@ -1,6 +1,6 @@
 # Release record
 
-**Current: release r3, 2026-12-13** (rubric v4.2). The released files in `references/` are frozen copies of an authoring "lab" that is not part of this repository. Do not edit them in place: change the lab, rerun your evals harness, then re-release and update this file. Every review manifest records the released hashes.
+**Current: release r4, 2026-12-13** (rubric v4.2, unchanged since r3). The released files in `references/` are frozen copies of an authoring "lab" that is not part of this repository. Do not edit them in place: change the lab, rerun your evals harness, then re-release and update this file. Every review manifest records the released hashes.
 
 | Released file | Source version | sha256 (public copy) | Notes |
 |---|---|---|---|
@@ -9,6 +9,36 @@
 | `lenses/` | none shipped | | write your own from `lenses/_template.md` |
 
 Check: `shasum -a 256 references/reviewer-rubric.md references/claim-benchmarks.md`.
+
+## Release r4, 2026-12-13
+Writing becomes a formal phase. Until now, approved edits were written to informal standards, and edit rounds kept producing the same kinds of slip: a bare present-tense verb on completed work, a wrong title for team members, a passive outcome, and deleted text coming back.
+
+**Scoring unchanged.** The rubric, benchmarks, scorer, aggregator and defect codes are exactly as they were in r3, so **r3 and r4 scores are directly comparable**.
+
+- **`references/writing-rules.md`.** The rulebook, in groups A–G: truth, voice and tense, plain language, mechanics, layout, honest tailoring, and integrity. Each rule carries an ID, an evidence tag and where it is enforced. The rulebook also sets defaults for contested questions. The two research reports behind it are in `references/research/`.
+- **Stage C (apply).** `agents/resume-writer.md` applies only the edits the candidate approved. Those are recorded in `approved-edits.md`, and the writer writes them under the rulebook into a new `-vN.docx`.
+  - It renders the new file and runs preflight.
+  - It fixes fit by rewording only, and reports every change made only for fit.
+  - It maps every changed paragraph in the diff back to an approved edit.
+- **Scripts.**
+  - `docx_edit.py` (dump / apply / diff) makes text edits to a Word master and keeps runs, hyperlinks and numbering intact. Markers are plain text. It refuses an ambiguous match and never overwrites a file.
+  - `promote.py` promotes an approved version and records the candidate's approval, quoted. It refuses if Word has the file open; stale `~$` locks are ignored, never deleted. It also refuses a stale PDF. It archives any final that matches no versioned file, verifies hashes, and logs each promotion.
+- **Editor.** It now reads the rulebook and the preflight results, numbers its edits so the candidate can approve them by number, and cites rule IDs. It only proposes.
+- **Preflight additions.** Each warning starts with its rule ID.
+  - **Voice and tense:** pronouns, and subjectless third-person summary verbs (B1, B2). A past role written in present tense, and the past/present split in a current role (B3).
+  - **Wording:** passive outcomes (A2). Weak or hedged openers (B4, A3). Acronyms never spelled out (C2); this is a warning when the posting uses the long form. Clichés (C4). Hyphen chains (C3).
+  - **Layout:** non-standard headings, and side sections placed before Experience (E4, E5). Date-range hyphens (D5). Bullets of 3 or more lines (E1). Tables, text boxes, images, and text in the header or footer (E2, E3, F8).
+  - **Integrity:** hidden, white or tiny text, and text addressed to an AI. These are **errors** (G1).
+  - **Against other files:** wording the candidate removed that has come back, using `--previous` and `--before-previous` (A6). Six or more words copied from the posting, using `--jd` (F4).
+- **Tests.** `evals/test_rules.py` runs on fictional documents only, and every check passes:
+  - All 18 planted rule cases are found.
+  - A clean twin produces 0 rule warnings.
+  - The A6 deletion case is found, with no false positive.
+  - 11 `docx_edit.py` checks pass.
+  - 5 `promote.py` checks pass.
+
+  On the author's own real resume versions, every new rule warning was a true positive against the rulebook (22 of 22 across three versions), with no false errors. A first deletion-check false positive, a reworded phrase, was fixed before release.
+- **Not yet validated:** the full loop, from review through approval, writer, approval and promotion, has not been run end to end.
 
 ## Release r3, 2026-12-13
 Driven by the first full r2 review and a hand-edit round in which the reviewer missed mechanical problems that a person caught (a relative hyperlink, a 6 MB docx with embedded fonts, a one-word last line, a wrapped contact line, copyedit slips).

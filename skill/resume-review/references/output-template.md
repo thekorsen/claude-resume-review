@@ -42,7 +42,9 @@ Files: report.md · stage-b.md · runs/ · render/pages/
 
 ## manifest.json (written by the orchestrator at the end)
 
-`{date, mode, release, model: "session default" or pinned per phase, runs, band_status, preflight summary, rubric/benchmarks/lens sha256 (from RELEASE.md), role_context sha256, jd sha256, render manifest, reference_bank: path|null, guard verify result}`
+`{date, mode, release, model: "session default" or pinned per phase, runs, band_status, preflight summary, rubric/benchmarks/lens sha256 (from RELEASE.md), role_context sha256, jd sha256, render manifest, reference_bank: path|null, guard verify result, writing_rules sha256}`
+
+After Stage C, add `stage_c: {approved_edits, source, output, writer_report, preflight summary, diff_unmapped: 0, candidate_approval: "<quote>"|null, promoted: bool}`.
 
 ## Scorer summary block
 

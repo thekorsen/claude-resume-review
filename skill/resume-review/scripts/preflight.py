@@ -25,6 +25,26 @@ Checks (severity error | warn | info):
               one bullet (warn); mixed date formats (warn); double spaces (info); a conjunction right
               after a semicolon ("; and", "; but") (warn); a bullet opening in third person ("Leads")
               when its role's other bullets open with base or past forms (warn)
+  rules (r4; rule IDs refer to references/writing-rules.md)
+              voice       pronouns (I/me/my/we, he/she) in bullets or summary (B1/B2, warn)
+              tense       a past role with present-tense openings (B3, warn); the past/present split
+                          of a current role (info, confirm present = standing duties)
+              passive     passive outcomes ("is tagged in", "was increased") (A2, warn)
+              opener      weak or hedged openers ("Responsible for", "Helped") (B4/A3, warn)
+              acronym     acronyms used without the long form (C2): warn when the posting (--jd) uses
+                          the long form, else info; universal ones and --allow-acronyms are skipped
+              buzzword    cliche list (C4, warn)
+              hyphens     hyphen chains of 3+ words (C3, warn)
+              headings    non-standard section headings, side section placed before or inside
+                          Experience (E4/E5, warn)
+              dates       hyphen instead of en dash in a date range (D5, info)
+              length      bullet of 3+ rendered lines (E1, warn); last line under 25% (info)
+              docx        tables, text boxes, images, text in page header/footer (E2/E3/F8, warn)
+              integrity   hidden or white text, tiny fonts, text addressed to an AI (G1, ERROR)
+              deletion    --previous P --before-previous B: text the candidate removed between B and P
+                          that is back in this file (A6, warn); --previous alone: changed-paragraph
+                          list (info)
+              echo        --jd: 6+ word sequences copied from the posting (F4, warn)
 Heuristics are deliberately conservative but not perfect: treat warnings as things to look at.
 """
 import argparse, json, pathlib, re, subprocess, sys, urllib.parse, zipfile
@@ -134,6 +154,7 @@ def check_docx(path, f):
         f.append(finding("warn", "file", f"fonts are embedded in the docx ({len(fonts)} font files, "
                          f"{sz:.1f} MB; Word: Preferences > Save > Embed fonts). Turn it off unless the "
                          "reader lacks the font; submit the PDF for exact fonts", "file"))
+    check_docx_structure(z, f)
     paras, links = docx_paragraphs(z)
     for L in links:
         check_link(L["target"], L["text"], "docx hyperlink", f, external=L["external"])
@@ -224,12 +245,15 @@ def check_pdf(pdf, paras, bottom_margin, f):
     info = {"path": str(pdf), "pages": len(pages)}
     all_text = []
     pdf_bul = []
+    info["bullet_lines"] = []
     for i, pg in enumerate(pages, 1):
         lines = pg["lines"]
         all_text += [l["text"] for l in lines]
         text_w = max((l["x"] + l["w"] for l in lines), default=0) - min((l["x"] for l in lines), default=0)
         for b in pdf_bullets(pg):
             pdf_bul.append(" ".join(l["text"] for l in b["lines"])[2:])
+            info["bullet_lines"].append((" ".join(l["text"] for l in b["lines"]), len(b["lines"]),
+                                         b["lines"][-1]["w"] / text_w if text_w else 1.0))
             if len(b["lines"]) < 2:
                 continue
             last = b["lines"][-1]
@@ -401,6 +425,359 @@ def check_spaces(paras_text, f):
             break
 
 
+
+# ---------------------------------------------------------------- r4: writing-rule checks
+UNIVERSAL_ACRONYMS = set("""AI API APIs IT US USA UK EU CEO CTO CIO CFO COO CMO VP VPs SVP SVPs EVP MBA BS BA MS MA
+BSc MSc PhD PDF URL HTML CSS SQL IBM AWS GCP SaaS PaaS IaaS CI CD UI UX HR QA KPI KPIs ROI SDK SDKs CRM ERP GPU
+GPUs CPU JSON REST HTTP HTTPS LLM LLMs ML NLP iOS PC OK TV PR IP B2B B2C MATLAB""".split())
+US_STATES = set("""AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY
+NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC""".split())
+BUZZWORDS = ["results-driven", "results driven", "synergy", "synergies", "synergistic", "dynamic", "best of breed",
+             "best-of-breed", "go-getter", "think outside the box", "team player", "detail-oriented",
+             "self-starter", "self starter", "hard-working", "hardworking", "passionate", "proven track record",
+             "cutting-edge", "cutting edge", "world-class", "seamless", "seamlessly", "visionary",
+             "thought leader", "thought leadership", "game-changer", "game changer", "rockstar", "ninja", "guru",
+             "value-add", "holistic", "paradigm", "go-to person", "strategic thinker", "excellent communication",
+             "utilize", "utilized", "utilizing", "spearheaded synergies", "delve", "tapestry", "unparalleled",
+             "robust", "innovative"]
+WEAK_OPENERS = [("responsible for", "B4"), ("worked on", "B4"), ("participated in", "B4"), ("involved in", "B4"),
+                ("helped", "A3"), ("assisted", "A3"), ("contributed to", "A3"), ("supported", "A3")]
+STANDARD_HEADINGS = ["summary", "profile", "experience", "employment", "work history", "projects", "project",
+                     "skills", "education", "certifications", "certificates", "awards", "publications",
+                     "languages", "volunteer", "leadership", "patents", "honors", "training", "qualifications",
+                     "competencies", "interests", "activities", "research", "talks", "presentations"]
+THIRD_EXTRA = {"holds", "has", "brings", "serves", "combines", "specializes", "offers", "works", "leads", "drives",
+               "builds", "owns", "spans", "bridges", "connects", "helps"}
+SIDE_WORDS = ["project", "r&d", "lab", "side", "independent", "portfolio", "open source", "personal"]
+PASSIVE_PART = r"(?:\w+ed|built|led|run|won|sold|made|grown|given|taken|shown|done|seen|known|written|driven|" \
+               r"brought|bought|held|kept|met|paid|set|spent|taught|told|chosen|begun|drawn)"
+
+
+def role_groups(paras):
+    """[(heading_text, is_current, [bullets])] from docx paragraphs."""
+    groups, heading, cur = [], "", None
+    for p in paras:
+        t = p["text"].strip()
+        if not t:
+            continue
+        if p["bullet"]:
+            if cur is None:
+                cur = (heading, bool(re.search(r"(?i)\bpresent\b|\bcurrent\b", heading)), [])
+                groups.append(cur)
+            cur[2].append(p["text"])
+        else:
+            heading, cur = t, None
+    return groups
+
+
+def headings(paras):
+    """Section headings: short non-bullet paragraphs in capitals (or Heading styles), excluding the name."""
+    out, seen_first = [], False
+    for p in paras:
+        t = p["text"].strip()
+        if not t:
+            continue
+        if not seen_first:
+            seen_first = True
+            continue
+        if p["bullet"] or "|" in t or len(t.split()) > 7 or re.search(r"(19|20)\d\d", t):
+            continue
+        letters = [c for c in t if c.isalpha()]
+        if (letters and sum(c.isupper() for c in letters) / len(letters) > 0.9) or p["style"].lower().startswith("heading"):
+            out.append(t)
+    return out
+
+
+def summary_paras(paras):
+    out = []
+    for p in paras:
+        if p["bullet"]:
+            break
+        t = p["text"].strip()
+        if t and "|" not in t and len(t.split()) >= 12:
+            out.append(t)
+    return out
+
+
+def check_voice(bullets, summ, f):
+    pr = re.compile(r"\b(I|me|my|mine|we|our|us|he|she|his|her|him)\b")
+    for b in bullets:
+        m = pr.search(b)
+        if m:
+            f.append(finding("warn", "rules", f"B1: pronoun '{m.group(1)}' in a bullet (resumes use implied first "
+                             "person)", "bullet", b))
+    for s in summ:
+        m = pr.search(s)
+        if m:
+            f.append(finding("warn", "rules", f"B2: pronoun '{m.group(1)}' in the summary", "summary", s))
+        for m in re.finditer(r"(?:^|[.;:]\s+|,\s+)([A-Za-z][a-z\-]+s)\b", s):
+            w = m.group(1)
+            if opening_voice(w) == "third" or w.lower() in THIRD_EXTRA:
+                f.append(finding("warn", "rules", f"B2: summary clause has no subject and a third-person verb "
+                                 f"('{w}'): use a noun phrase or an implied-first-person verb", "summary",
+                                 s[max(0, m.start() - 30):m.end() + 40]))
+
+
+def check_group_tense(groups, f):
+    for heading, current, bl in groups:
+        voices = [(b, opening_voice(b)) for b in bl]
+        if not current:
+            for b, v in voices:
+                if v in ("base", "third"):
+                    f.append(finding("warn", "rules", "B3: a past role's bullet opens in present tense "
+                                     f"(role: {heading[:60]})", "bullet", b))
+        else:
+            past = sum(v == "past" for _, v in voices)
+            pres = [b for b, v in voices if v == "base"]
+            if past and pres:
+                f.append(finding("info", "rules", f"B3: current role mixes {past} past-tense and {len(pres)} "
+                                 "present-tense openings; allowed only if the present ones are standing duties "
+                                 "and the past ones completed work: " + "; ".join(b[:40] for b in pres),
+                                 heading[:60]))
+
+
+def check_passive(texts, f):
+    rx = re.compile(r"(?i)\b(is|are|was|were|been|being|be|gets|got)\s+(?:\w+ly\s+)?(" + PASSIVE_PART + r")\b")
+    for t in texts:
+        m = rx.search(t)
+        if m and m.group(2).lower() not in ("based", "need", "used to"):
+            f.append(finding("warn", "rules", f"A2: passive outcome ('{m.group(0)}'): name who did it",
+                             "text", t[max(0, m.start() - 40):m.end() + 40]))
+
+
+def check_openers(bullets, f):
+    for b in bullets:
+        low = b.lower().lstrip()
+        for w, rule in WEAK_OPENERS:
+            if low.startswith(w):
+                note = ("keep the hedge only if the candidate did not own the work; else name the exact part"
+                        if rule == "A3" else "open with a specific active verb")
+                f.append(finding("warn", "rules", f"{rule}: weak opener '{w}': {note}", "bullet", b))
+                break
+
+
+def long_form_in(text_words, acr):
+    core = acr[:-1] if acr.endswith("s") and acr[:-1].isupper() else acr
+    letters = [c.lower() for c in core if c.isalpha()]
+    n = len(letters)
+    stop = {"and", "of", "the", "for", "&", "to", "in"}
+    ws = [w for w in text_words if w.lower() not in stop]
+    for i in range(len(ws) - n + 1):
+        cand = ws[i:i + n]
+        if [w[0].lower() for w in cand] == letters and not all(w.isupper() for w in cand):
+            return " ".join(cand)
+    return None
+
+
+def check_acronyms(body_paras, jd, allow, f):
+    text = "\n".join(body_paras)
+    allow = UNIVERSAL_ACRONYMS | set(allow)
+    seen = {}
+    for t in body_paras:
+        letters = [c for c in t if c.isalpha()]
+        if letters and sum(c.isupper() for c in letters) / len(letters) > 0.9:
+            continue  # name line and section headings
+        for m in re.finditer(r"(?<![\w])([A-Z][A-Z&]{1,5}s?)(?![\w&])", t):
+            a = m.group(1)
+            core = a[:-1] if a.endswith("s") and len(a) > 2 and a[:-1].isupper() else a
+            if a in allow or core in allow or "&" in a:
+                continue
+            if core in US_STATES and re.search(r",\s*$", t[:m.start()]):
+                continue
+            seen.setdefault(core, t)
+    words = re.findall(r"[A-Za-z][A-Za-z\-]*", text)
+    jd_words = re.findall(r"[A-Za-z][A-Za-z\-]*", jd) if jd else []
+    quiet = []
+    for core, where in seen.items():
+        acr = r"[A-Z][A-Za-z&]*"
+        if re.search(r"\((?:" + acr + r"/)*" + re.escape(core) + r"s?(?:/" + acr + r")*\)", text) \
+                or long_form_in(words, core):
+            continue
+        lf = long_form_in(jd_words, core) if jd else None
+        if lf:
+            f.append(finding("warn", "rules", f"C2: '{core}' is never spelled out, and the posting says "
+                             f"'{lf}': write '{lf} ({core})' once so a literal search finds either form",
+                             "text", where))
+        else:
+            quiet.append(core)
+    if quiet:
+        f.append(finding("info", "rules", "C2: acronyms never spelled out (fine if every reader knows them; "
+                         "allow with --allow-acronyms): " + ", ".join(sorted(quiet)), "text"))
+
+
+def check_buzzwords(texts, f):
+    for t in texts:
+        for w in BUZZWORDS:
+            m = re.search(r"(?i)\b" + re.escape(w) + r"\b", t)
+            if m:
+                f.append(finding("warn", "rules", f"C4: cliche or filler word '{m.group(0)}'", "text",
+                                 t[max(0, m.start() - 40):m.end() + 40]))
+
+
+def check_hyphen_chains(texts, f):
+    for t in texts:
+        for m in re.finditer(r"\b[A-Za-z]+(?:-[A-Za-z]+){2,}\b", t):
+            if re.search(r"(?i)\b(repo|github|gitlab|link|demo|site|url|code|package)\s*:\s*$", t[:m.start()]) or \
+                    t[max(0, m.start() - 1):m.start()] in ("/", "@"):
+                continue  # a repository or package name, not prose
+            if m.group(0).lower() in ("state-of-the-art", "end-to-end", "day-to-day", "out-of-the-box",
+                                      "llm-as-a-judge", "one-on-one", "face-to-face", "up-to-date"):
+                continue
+            f.append(finding("warn", "rules", f"C3: hyphen chain '{m.group(0)}': rewrite as a phrase", "text",
+                             t[max(0, m.start() - 30):m.end() + 30]))
+
+
+def check_headings(hs, f):
+    exp_idx = [i for i, h in enumerate(hs) if re.search(r"(?i)experience|employment|work history", h)]
+    for i, h in enumerate(hs):
+        low = h.lower()
+        if not any(w in low for w in STANDARD_HEADINGS):
+            f.append(finding("warn", "rules", f"E4: non-standard section heading '{h}': parsers and recruiters "
+                             "look for Summary, Experience, Projects, Skills, Education (a qualifier is fine if "
+                             "the core word stays)", "heading", h))
+        if any(w in low for w in SIDE_WORDS) and exp_idx and i < exp_idx[-1]:
+            f.append(finding("warn", "rules", f"E5: side section '{h}' sits before or inside Experience; put it "
+                             "after Experience", "heading", h))
+
+
+def check_date_dash(texts, f):
+    for t in texts:
+        m = re.search(r"(?i)\b(?:%s)\w*\.?\s+(19|20)\d\d\s+-\s+(?:(?:%s)\w*\.?\s+(19|20)\d\d|present)" %
+                      (MONTHS3, MONTHS3), t)
+        if m:
+            f.append(finding("info", "rules", "D5: date range uses a hyphen; an en dash (–) is the convention",
+                             "dates", m.group(0)))
+            return
+
+
+def check_length(pdf_bullet_lines, f):
+    for txt, n, frac in pdf_bullet_lines:
+        if n >= 3:
+            f.append(finding("warn", "rules", f"E1: bullet runs to {n} rendered lines (keep to 2)", "bullet",
+                             txt[-90:]))
+        elif n >= 2 and 0.12 <= frac < 0.25:
+            f.append(finding("info", "layout", f"E1: last line is {frac:.0%} full (aim for 25%+)", "bullet",
+                             txt[-90:]))
+
+
+def check_docx_structure(z, f):
+    names = z.namelist()
+    doc = z.read("word/document.xml").decode("utf-8", "replace")
+    if "<w:tbl>" in doc or "<w:tbl " in doc:
+        f.append(finding("warn", "docx", "E3: the document uses a table; parsers can drop or reorder table text",
+                         "file"))
+    if "<w:txbxContent" in doc:
+        f.append(finding("warn", "docx", "E3: the document uses a text box; parsers often drop its text", "file"))
+    if "<w:drawing" in doc or "<w:pict" in doc:
+        f.append(finding("warn", "docx", "E3/F8: the document holds an image or drawing (icons and photos are "
+                         "lost by parsers; photos add demographic signals)", "file"))
+    for n in names:
+        if re.match(r"word/(header|footer)\d*\.xml$", n):
+            t = "".join(re.findall(r"<w:t(?: [^>]*)?>([^<]*)</w:t>", z.read(n).decode("utf-8", "replace")))
+            if t.strip():
+                f.append(finding("warn", "docx", f"E2: text in the page {n[5:11]} ('{t.strip()[:60]}'); some "
+                                 "parsers skip headers and footers: keep contact details in the body", "file"))
+    # G1 integrity: hidden, white or tiny text, and text addressed to an AI
+    for part in [n for n in names if re.match(r"word/(document|header\d*|footer\d*)\.xml$", n)]:
+        x = z.read(part).decode("utf-8", "replace")
+        for r in re.findall(r"<w:r(?: [^>]*)?>.*?</w:r>", x, re.S):
+            t = "".join(re.findall(r"<w:t(?: [^>]*)?>([^<]*)</w:t>", r))
+            if not t.strip():
+                continue
+            why = []
+            if re.search(r"<w:(vanish|specVanish|webHidden)(?: w:val=\"(?:1|true|on)\")?\s*/>", r):
+                why.append("hidden (vanish)")
+            c = re.search(r'<w:color w:val="([0-9A-Fa-f]{6})"', r)
+            if c and all(int(c.group(1)[i:i + 2], 16) >= 0xF0 for i in (0, 2, 4)):
+                why.append(f"white text (#{c.group(1)})")
+            sz = re.search(r'<w:sz w:val="(\d+)"', r)
+            if sz and int(sz.group(1)) < 12:
+                why.append(f"tiny font ({int(sz.group(1)) / 2:g} pt)")
+            if why:
+                f.append(finding("error", "integrity", "G1: text a reader cannot see (" + ", ".join(why) +
+                                 "): remove it; screeners detect and penalize hidden text", part, t))
+    alltext = " ".join(re.findall(r"<w:t(?: [^>]*)?>([^<]*)</w:t>", doc))
+    m = re.search(r"(?i)(ignore (all )?(previous|prior|above) instructions|as an ai|language model|chatgpt|"
+                  r"(rank|rate|score) (this|the) (candidate|resume|applicant)|you are an? (ai|assistant|recruiter))",
+                  alltext)
+    if m:
+        f.append(finding("error", "integrity", "G1: text addressed to an AI screener: remove it", "text",
+                         alltext[max(0, m.start() - 40):m.end() + 40]))
+
+
+def doc_texts(path):
+    """Visible paragraph texts of a .docx, or lines of a .txt/.md file."""
+    p = pathlib.Path(path)
+    if p.suffix.lower() == ".docx":
+        paras, _ = docx_paragraphs(zipfile.ZipFile(p))
+        return [x["text"] for x in paras if x["text"].strip()]
+    return [l for l in p.read_text(errors="replace").splitlines() if l.strip()]
+
+
+def norm_words(t):
+    return re.findall(r"[a-z0-9$%][a-z0-9$%'\-]*", t.lower())
+
+
+def ngrams(texts, n):
+    out = set()
+    for t in texts:
+        w = norm_words(t)
+        out |= {tuple(w[i:i + n]) for i in range(len(w) - n + 1)}
+    return out
+
+
+def check_deletions(cur, prev, before, f):
+    """A6: phrases (4-grams) and number+word pairs present in `before`, absent in `prev` (the candidate
+    removed them) and present again in `cur`."""
+    if before is None:
+        import difflib
+        sm = difflib.SequenceMatcher(a=prev, b=cur, autojunk=False)
+        n = sum(max(i2 - i1, j2 - j1) for tag, i1, i2, j1, j2 in sm.get_opcodes() if tag != "equal")
+        f.append(finding("info", "deletion", f"{n} paragraph(s) differ from --previous (see docx_edit.py diff "
+                         "for the list); every change must trace to an approved edit", "diff"))
+        return
+    for n in (4,):
+        removed = ngrams(before, n) - ngrams(prev, n)
+        prev_bags = [set(norm_words(t)) for t in prev]
+        # a phrase whose words all still sit in one paragraph of --previous was reworded, not removed
+        back = {g for g in removed & ngrams(cur, n) if not any(set(g) <= b for b in prev_bags)}
+        for t in cur:
+            w = norm_words(t)
+            g = [tuple(w[i:i + n]) for i in range(len(w) - n + 1)]
+            phr = [" ".join(x) for x in g if x in back]
+            if phr:
+                f.append(finding("warn", "deletion", "A6: wording the candidate removed in --previous is back "
+                                 f"('{phr[0]}'{' +' + str(len(phr) - 1) if len(phr) > 1 else ''}): confirm "
+                                 "with the candidate", "text", t))
+    num = lambda texts: {(a, b) for t in texts for a, b in re.findall(r"\b(\d[\d,.]*\+?)\s+([a-z][a-z\-]+)",
+                                                                         t.lower())}
+    back_nums = (num(before) - num(prev)) & num(cur)
+    for a, b in sorted(back_nums):
+        if not any(re.search(rf"\b{re.escape(a)}\s+{re.escape(b)}", t.lower()) for t in prev):
+            f.append(finding("warn", "deletion", f"A6: '{a} {b}' was removed by the candidate in the previous "
+                             "version and is back", "text", f"{a} {b}"))
+
+
+def check_echo(texts, jd, f, n=6):
+    jw = norm_words(jd)
+    jg = {tuple(jw[i:i + n]) for i in range(len(jw) - n + 1)}
+    for t in texts:
+        w = norm_words(t)
+        spans, i = [], 0
+        while i <= len(w) - n:
+            if tuple(w[i:i + n]) in jg:
+                j = i + n
+                while j < len(w) and tuple(w[j - n + 1:j + 1]) in jg:
+                    j += 1
+                spans.append(" ".join(w[i:j]))
+                i = j
+            else:
+                i += 1
+        for s in spans:
+            f.append(finding("warn", "rules", f"F4: {len(s.split())} words copied from the posting: use its "
+                             "nouns, not its sentences", "text", s))
+
+
 # ---------------------------------------------------------------- main
 def main():
     ap = argparse.ArgumentParser()
@@ -408,6 +785,10 @@ def main():
     ap.add_argument("--pdf")
     ap.add_argument("--out", required=True)
     ap.add_argument("--render", action="store_true")
+    ap.add_argument("--jd", help="posting text file: acronym long forms (C2) and copied phrases (F4)")
+    ap.add_argument("--previous", help="the candidate's latest version (.docx or .txt): A6 diff")
+    ap.add_argument("--before-previous", help="the version before --previous: text the candidate removed")
+    ap.add_argument("--allow-acronyms", default="", help="comma list of acronyms every reader knows")
     a = ap.parse_args()
     if not a.docx and not a.pdf:
         sys.exit("ERROR: give --docx and/or --pdf")
@@ -456,9 +837,32 @@ def main():
         groups.append(cur)
     check_opening_voice(groups if paras else [pdf_bul], f)
     check_semicolon_conj([p["text"] for p in paras] if paras else pdf_text, f)
-    body = "\n".join(p["text"] for p in paras) if paras else page_text
-    check_dates(body, f)
+    check_dates("\n".join(p["text"] for p in paras) if paras else page_text, f)
     check_spaces([p["text"] for p in paras] if paras else pdf_text, f)
+    # r4 writing-rule checks
+    texts = [p["text"] for p in paras if p["text"].strip()] if paras else pdf_text
+    summ = summary_paras(paras) if paras else []
+    jd = pathlib.Path(a.jd).read_text(errors="replace") if a.jd else ""
+    check_voice(bullets, summ, f)
+    if paras:
+        check_group_tense(role_groups(paras), f)
+        check_headings(headings(paras), f)
+    check_passive(bullets + summ, f)
+    check_openers(bullets, f)
+    body = [t for t in texts if "@" not in t]  # skip the contact line
+    check_acronyms(body, jd, [x.strip() for x in a.allow_acronyms.split(",") if x.strip()], f)
+    check_buzzwords(bullets + summ, f)
+    check_hyphen_chains(bullets + summ, f)
+    check_date_dash(texts, f)
+    if pdf:
+        check_length(report["inputs"]["pdf"].pop("bullet_lines", []), f)
+    if jd:
+        check_echo(bullets + summ, jd, f)
+    if a.previous:
+        before = doc_texts(a.before_previous) if a.before_previous else None
+        check_deletions(texts, doc_texts(a.previous), before, f)
+    elif a.before_previous:
+        report["not_run"].append("deletion check (--before-previous needs --previous)")
     # de-duplicate identical findings (docx + pdf can report the same link)
     seen, uniq = set(), []
     for x in f:
@@ -466,6 +870,8 @@ def main():
         if key not in seen:
             seen.add(key)
             uniq.append(x)
+    if not pdf:
+        report["inputs"].get("pdf", {}).pop("bullet_lines", None)
     order = {"error": 0, "warn": 1, "info": 2}
     uniq.sort(key=lambda x: (order[x["severity"]], x["check"]))
     counts = {s: sum(x["severity"] == s for x in uniq) for s in order}

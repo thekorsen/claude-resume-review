@@ -22,7 +22,7 @@ PROJ="$(cd "$1" && pwd -P)"
 case "$PROJ" in *'#'*|*'&'*|*'\'*) echo "error: project path contains # & or \\ (unsupported)" >&2; exit 2;; esac
 SKILL_DST="$PROJ/.claude/skills/resume-review"
 AGENTS_DST="$PROJ/.claude/agents"
-AGENTS="review-intake role-context-author resume-scorer review-aggregator resume-editor blind-judge enrichment-reviewer"
+AGENTS="review-intake role-context-author resume-scorer review-aggregator resume-editor resume-writer blind-judge enrichment-reviewer"
 
 if [ $FORCE -eq 0 ]; then
   [ -e "$SKILL_DST" ] && { echo "error: $SKILL_DST exists (use --force to replace it)" >&2; exit 1; }
