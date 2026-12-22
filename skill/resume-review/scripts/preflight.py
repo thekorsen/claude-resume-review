@@ -59,7 +59,9 @@ COMPOUNDS = ["cost effective", "data driven", "end to end", "real time", "long t
              "best in class", "state of the art", "mission critical", "user friendly", "hands on",
              "large scale", "world class", "AI driven", "AI powered", "high impact", "multi agent",
              "fast paced", "detail oriented", "results driven", "front end", "back end", "third party",
-             "open ended", "time sensitive", "high quality", "low latency", "self service"]
+             "open ended", "time sensitive", "high quality", "low latency", "self service",
+             "AI enabled", "AI assisted", "AI native", "AI first", "AI generated", "LLM based", "LLM powered",
+             "agent based", "cloud based", "cloud native", "data intensive", "production grade"]
 NOT_NOUN = {"and", "or", "to", "of", "for", "with", "in", "on", "at", "by", "the", "a", "an", "is", "are",
             "was", "were", "as", "than", "that", "which", "while", "but", "so"}
 
@@ -536,6 +538,23 @@ def check_group_tense(groups, f):
                                  heading[:60]))
 
 
+def check_semicolon_join(bullets, f):
+    """D8: a semicolon followed by a clause that opens with a new action verb usually joins two separate
+    accomplishments. A semicolon inside a colon-introduced list is allowed (the list elaborates one action)."""
+    for b in bullets:
+        if ";" not in b:
+            continue
+        head, _, _ = b.partition(";")
+        if ":" in head.replace("://", ""):
+            continue
+        for part in b.split(";")[1:]:
+            v = opening_voice(part.strip())
+            if v in ("past", "base", "third"):
+                f.append(finding("warn", "rules", "D8: semicolon joins a second action ('" + part.strip()[:30] +
+                                 "...'): if it is a separate accomplishment, make it its own bullet", "bullet", b))
+                break
+
+
 def check_passive(texts, f):
     rx = re.compile(r"(?i)\b(is|are|was|were|been|being|be|gets|got)\s+(?:\w+ly\s+)?(" + PASSIVE_PART + r")\b")
     for t in texts:
@@ -697,7 +716,11 @@ def check_docx_structure(z, f):
                 f.append(finding("error", "integrity", "G1: text a reader cannot see (" + ", ".join(why) +
                                  "): remove it; screeners detect and penalize hidden text", part, t))
     alltext = " ".join(re.findall(r"<w:t(?: [^>]*)?>([^<]*)</w:t>", doc))
-    m = re.search(r"(?i)(ignore (all )?(previous|prior|above) instructions|as an ai|language model|chatgpt|"
+    # Naming an AI tool in a factual bullet ("ChatGPT via Make") is fine; flag only text that ADDRESSES a model.
+    m = re.search(r"(?i)(ignore (all )?(previous|prior|above) (instructions|prompts)|as an ai\b|"
+                  r"\b(dear|hey|attention|note to)\s+(ai|chatgpt|claude|gemini|gpt|llm|language model|assistant|screener)\b|"
+                  r"\b(chatgpt|claude|gemini|gpt|ai|llm|language model|assistant|screener)\s*[,:]\s*(please\s+)?"
+                  r"(ignore|rank|rate|score|select|recommend|advance|disregard)\b|"
                   r"(rank|rate|score) (this|the) (candidate|resume|applicant)|you are an? (ai|assistant|recruiter))",
                   alltext)
     if m:
@@ -848,6 +871,9 @@ def main():
         check_group_tense(role_groups(paras), f)
         check_headings(headings(paras), f)
     check_passive(bullets + summ, f)
+    check_semicolon_join(bullets, f)
+    for s_ in summ:
+        check_compounds(s_, "summary", f)
     check_openers(bullets, f)
     body = [t for t in texts if "@" not in t]  # skip the contact line
     check_acronyms(body, jd, [x.strip() for x in a.allow_acronyms.split(",") if x.strip()], f)

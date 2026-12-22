@@ -15,7 +15,7 @@
 #    after a successful export, so a failed export leaves nothing half-written.
 #  - Exports are serialized with a lock: Word cannot be driven in parallel.
 # Exit codes: 0 ok, 2 usage, 3 unsaved edits open in Word, 4 output exists,
-#             5 Word export failed, 6 lock timeout.
+#             5 Word export failed, 6 lock timeout, 7 Word did not open the copy (dialog waiting).
 set -u
 if [[ $# -ne 2 ]]; then print -u2 "usage: word_pdf.sh <file.docx> <out.pdf>"; exit 2; fi
 SRC="${1:A}"; OUT="${2:A}"; NAME="${SRC:t}"
@@ -44,14 +44,15 @@ print $$ > "$LOCK/pid"
 SRCDIR="${SRC:h}"
 TMPSRC="$SRCDIR/_render-src-$$-${RANDOM}.docx"
 TMPOUT="$SRCDIR/_render-out-$$-${RANDOM}.pdf"
-cleanup() { rm -f "$TMPSRC" "$TMPOUT"; rm -rf "$LOCK"; }
+cleanup() { rm -f "$TMPSRC" "$TMPOUT" "${ERRF:-}"; rm -rf "$LOCK"; }
 trap cleanup EXIT INT TERM
 
 # Word opens a uniquely named private copy, so it never reuses (or closes) a window
 # the candidate has open.
 cp "$SRC" "$TMPSRC" || exit 2
 
-osascript - "$NAME" "$TMPSRC" "$TMPOUT" "${TMPSRC:t}" <<'EOF'
+ERRF="$SRCDIR/_render-err-$$-${RANDOM}.txt"
+osascript - "$NAME" "$TMPSRC" "$TMPOUT" "${TMPSRC:t}" 2>"$ERRF" <<'EOF'
 on run argv
   set srcName to item 1 of argv
   set tmpSrc to item 2 of argv
@@ -88,10 +89,16 @@ end run
 EOF
 rc=$?
 if [[ $rc -ne 0 ]]; then
-  # osascript prints the error text to stderr; classify it for the caller.
-  if osascript -e "tell application \"Microsoft Word\" to get saved of (first document whose name is \"$NAME\")" 2>/dev/null | grep -q false; then
+  # Classify by the error osascript actually raised; never guess from Word's state afterwards.
+  ERRTXT="$(cat "$ERRF" 2>/dev/null)"
+  [[ -n "$ERRTXT" ]] && print -u2 "$ERRTXT"
+  if [[ "$ERRTXT" == *ABORT_UNSAVED* ]]; then
     print -u2 "ABORT: $NAME is open in Word with unsaved edits (nothing was rendered or changed)."
     exit 3
+  fi
+  if [[ "$ERRTXT" == *"did not open the private copy"* ]]; then
+    print -u2 "ERROR: Word did not open its private copy. A Word dialog is probably waiting (folder access, recovery, sign-in). Check Word, then rerun. No PDF was written."
+    exit 7
   fi
   print -u2 "ERROR: Word export failed (rc=$rc). No PDF was written; existing files are untouched."
   exit 5

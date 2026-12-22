@@ -10,6 +10,16 @@
 
 Check: `shasum -a 256 references/reviewer-rubric.md references/claim-benchmarks.md`.
 
+## Release r4.1, 2026-12-21
+
+Writing rules and checks only; the scoring rubric, benchmarks and lens are unchanged, so r4.1 scores compare directly with r4 and r3.
+
+- **D8** (new rule): one accomplishment per bullet; never join two separate accomplishments with a semicolon. Preflight warns when the clause after a semicolon opens with a new verb (a colon-introduced list is exempt).
+- **C5** (new rule): be concise, never opaque. A technical reader must still be able to tell what was built, with what method, on what, and at what scale.
+- **G1 fix:** naming an AI tool in a factual bullet ("ChatGPT via Make") no longer counts as a prompt injection; only text that addresses a model is flagged.
+- **D4 check:** the compound-modifier check now also runs on the summary and knows AI compounds ("AI enabled", "LLM based", "cloud native" …).
+- **word_pdf.sh:** failures are classified from the error Word actually raised. A dialog blocking Word is now exit 7 ("Word did not open its private copy"), no longer mislabelled as unsaved edits (exit 3).
+
 ## Release r4, 2026-12-13
 Writing becomes a formal phase. Until now, approved edits were written to informal standards, and edit rounds kept producing the same kinds of slip: a bare present-tense verb on completed work, a wrong title for team members, a passive outcome, and deleted text coming back.
 

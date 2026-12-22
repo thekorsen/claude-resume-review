@@ -40,6 +40,7 @@ A rule never overrides the candidate. When a rule and a candidate decision confl
 | C2 | Spell out an acronym once, at first use, with the acronym in parentheses: "global systems integrators (GSIs)". Do this whenever the posting or a recruiter's search might use either form. Universal acronyms such as AI and API are exempt. | [Study-inferred] | W, C |
 | C3 | No hyphen chains of three or more words ("client-partner-product"). Rewrite them as a phrase. | [Conv], [Lesson] | W, C |
 | C4 | No clichés ("results-driven", "synergy", "dynamic", "best of breed") and no generic, AI-sounding filler. Every bullet carries a specific that can be checked. | [Survey] | W, C (word list), R |
+| C5 | Be concise, never opaque. Cut filler first: adverbs, restated context, "in order to", and duplicate words. A technical reader must still be able to tell, from the bullet alone, what was built or done, with what method or tool, on what object, and at what scale. Keep the verb and the specific technical nouns. Never swap a precise term for a vaguer one ("field telemetry" → "analysis"), never leave a verbless noun stack ("Fuel cell DFM and R&D"), and never shorten a phrase so its technical meaning changes. Test: could an engineer in that field ask a sensible follow-up question? If a cut fails the test, cut somewhere else or drop a weaker idea. | [Lesson] | W, R |
 
 ## D. Mechanics
 | # | Rule | Tag | Where |
@@ -51,6 +52,7 @@ A rule never overrides the candidate. When a rule and a candidate decision confl
 | D5 | Use one date format throughout. Write ranges with an en dash ("Mon YYYY – Mon YYYY" or "– Present"). | [Guide] | W, C |
 | D6 | Use numerals for metrics, money and percentages. | [Mixed] | W |
 | D7 | Zero typos. | [Study: NBER w30886] | W |
+| D8 | One accomplishment per bullet. Never use a semicolon to join two separate accomplishments: "Stabilized the X200 sensor; trained 400 field users" becomes two bullets. A semicolon may join an action to its own result or detail ("Rebuilt the onboarding flow; support tickets fell 30%"). If two separate ideas do not both fit, cut words or drop the weaker one. Never merge them to save a line. | [Lesson] | W, C, R |
 
 ## E. Layout
 | # | Rule | Tag | Where |
